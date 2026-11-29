@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AuthSplit from '@/components/auth/AuthSplit.vue'
 import { Form as TForm, FormItem as TFormItem, MessagePlugin } from 'tdesign-vue-next'
 import type { FormProps } from 'tdesign-vue-next'
 
@@ -41,16 +42,17 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
 </script>
 
 <template>
-  <div class="mc-container mc-container--narrow auth-wrap">
+  <AuthSplit app-name="Modernchat SSO" mark-text="S" :subtitle="t('app.subtitle')" :facts="[t('auth.fact1'), t('auth.fact2'), t('auth.fact3')]">
   <main class="auth-card">
     <h1 class="auth-card__title">{{ t('forgot.title') }}</h1>
     <template v-if="!sent">
       <p class="auth-card__hint">{{ t('forgot.hint') }}</p>
       <TForm :data="form" :rules="rules" label-width="0" @submit="onSubmit">
         <TFormItem name="email">
-          <UiInput v-model="form.email" type="email" :placeholder="t('auth.email')" :aria-label="t('auth.email')" clearable />
+          <label class="field-label" for="f-email">{{ t('auth.email') }}</label>
+          <UiInput id="f-email" size="large" v-model="form.email" type="email" :placeholder="t('auth.email')" :aria-label="t('auth.email')" clearable />
         </TFormItem>
-        <UiButton theme="primary" type="submit" block :loading="loading">
+        <UiButton theme="primary" type="submit" block size="large" :loading="loading" class="auth-card__submit">
           {{ t('forgot.submit') }}
         </UiButton>
       </TForm>
@@ -62,23 +64,29 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
       <router-link to="/login">{{ t('auth.toLogin') }}</router-link>
     </p>
   </main>
-  </div>
+  </AuthSplit>
 </template>
 
 <style scoped>
-/* 外框留白 = --mc-gutter（由 mc-container 提供），上下留白走刻度 */
-.auth-wrap {
-  padding-block: var(--mc-sp-4) var(--mc-sp-8);
+
+/* 表单列的表面由 AuthSplit 分屏容器提供，卡片本身只负责内容宽度 */
+/* 表单项间距放宽（与其他认证页一致） */
+:deep(.t-form__item) {
+  margin-bottom: var(--mc-sp-5);
+}
+
+:deep(.t-input__extra) {
+  margin-top: var(--mc-sp-2);
+}
+
+.auth-card__submit {
+  margin-top: var(--mc-sp-6);
 }
 
 .auth-card {
-/* 卡片宽度 = --mc-container-narrow（外层 mc-container） */
   width: 100%;
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--mc-hairline);
-  border-radius: var(--mc-radius-lg);
-  padding: var(--mc-sp-8) var(--mc-sp-6) var(--mc-sp-6);
-  box-shadow: var(--mc-elev-1);
+  max-width: 380px;
+  margin-inline: auto;
 }
 
 .auth-card__title {

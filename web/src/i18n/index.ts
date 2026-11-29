@@ -24,5 +24,11 @@ const i18n = createI18n({
   },
 })
 
+/** 切换语言并持久化（账号中心偏好区调用） */
+export function setLang(lang: Lang) {
+  i18n.global.locale.value = lang
+  localStorage.setItem(LANG_KEY, lang)
+}
+
 export { i18n }
 export default i18n

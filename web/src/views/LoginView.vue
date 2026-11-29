@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import AuthSplit from '@/components/auth/AuthSplit.vue'
 import { Form as TForm, FormItem as TFormItem, MessagePlugin } from 'tdesign-vue-next'
 import type { FormProps } from 'tdesign-vue-next'
 
@@ -19,10 +20,12 @@ const form = reactive({ username: '', password: '' })
 const loading = ref(false)
 /* 提交失败的内联错误：比 toast 更靠近表单且不自动消失（toast 仍保留给全局观察） */
 const error = ref('')
+// 密码可见性切换
+const showPwd = ref(false)
 
 const rules: FormProps['rules'] = {
-  username: [{ required: true, message: t('auth.required') }],
-  password: [{ required: true, message: t('auth.required') }],
+  username: [{ required: true, message: t('auth.usernameRequired') }],
+  password: [{ required: true, message: t('auth.passwordRequired') }],
 }
 
 /** 登录成功后回来源页（client 在 401 时会带 ?redirect=... 回来） */
@@ -51,7 +54,7 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
 </script>
 
 <template>
-  <div class="mc-container mc-container--narrow auth-wrap">
+  <AuthSplit app-name="Modernchat SSO" mark-text="S" :subtitle="t('app.subtitle')" :facts="[t('auth.fact1'), t('auth.fact2'), t('auth.fact3')]">
   <main class="auth-card">
     <div class="auth-card__mark" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -62,44 +65,66 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
     </div>
     <h1 class="auth-card__title">{{ t('auth.welcomeBack') }}</h1>
     <p class="auth-card__subtitle">{{ t('auth.loginSubtitle') }}</p>
+    <!-- 品牌署名：与锁图标一起建立「项目组账号」的信任感 -->
+    <p class="auth-card__brand-name">{{ t('app.name') }}</p>
 
     <TForm :data="form" :rules="rules" label-width="0" @submit="onSubmit">
       <TFormItem name="username">
-        <UiInput v-model="form.username" :placeholder="t('auth.username')" clearable ariaLabel="username" />
+        <label class="field-label" for="f-username">{{ t('auth.username') }}</label>
+        <UiInput id="f-username" size="large" v-model="form.username" :placeholder="t('auth.username')" clearable ariaLabel="username" />
       </TFormItem>
       <TFormItem name="password">
-        <UiInput v-model="form.password" type="password" :placeholder="t('auth.password')" clearable ariaLabel="password" />
+        <label class="field-label" for="f-password">{{ t('auth.password') }}</label>
+        <UiInput id="f-password"
+          size="large"
+          v-model="form.password"
+          :type="showPwd ? 'text' : 'password'"
+          :placeholder="t('auth.password')"
+          clearable
+          ariaLabel="password"
+        >
+          <template #suffix>
+            <button type="button" class="eye-btn" :aria-label="showPwd ? t('auth.hidePwd') : t('auth.showPwd')" :aria-pressed="showPwd" @click="showPwd = !showPwd">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="showPwd">
+                  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+                  <circle cx="12" cy="12" r="2.6" />
+                </template>
+                <template v-else>
+                  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+                  <circle cx="12" cy="12" r="2.6" />
+                  <line x1="4" y1="4" x2="20" y2="20" />
+                </template>
+              </svg>
+            </button>
+          </template>
+        </UiInput>
       </TFormItem>
       <!-- 提交失败的持久内联提示（错误说明靠近表单，不随 toast 消失） -->
       <p v-if="error" class="auth-card__error" role="alert">{{ error }}</p>
-      <UiButton theme="primary" type="submit" block :loading="loading" class="auth-card__submit">
+      <UiButton theme="primary" type="submit" block size="large" :loading="loading" class="auth-card__submit">
         {{ t('auth.login') }}
       </UiButton>
     </TForm>
 
     <div class="auth-card__divider" />
     <p class="auth-card__footer">
-      {{ t('auth.noAccount') }} <router-link to="/register">{{ t('auth.toRegister') }}</router-link>
+      {{ t('auth.noAccount') }}
+      <!-- 主操作链接：品牌色 + 中等字重，弱化「忘记密码」的视觉权重 -->
+      <router-link to="/register" class="auth-card__register-link">{{ t('auth.toRegister') }}</router-link>
     </p>
     <router-link class="auth-card__forgot" to="/forgot">{{ t('auth.forgotLink') }}</router-link>
   </main>
-  </div>
+  </AuthSplit>
 </template>
 
 <style scoped>
-/* 外框留白 = --mc-gutter（由 mc-container 提供），上下留白走刻度 */
-.auth-wrap {
-  padding-block: var(--mc-sp-4) var(--mc-sp-8);
-}
 
+/* 表单列的表面由 AuthSplit 分屏容器提供，卡片本身只负责内容宽度 */
 .auth-card {
-/* 卡片宽度 = --mc-container-narrow（外层 mc-container） */
   width: 100%;
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--mc-hairline);
-  border-radius: var(--mc-radius-lg);
-  padding: var(--mc-sp-8) var(--mc-sp-6) var(--mc-sp-6);
-  box-shadow: var(--mc-elev-1);
+  max-width: 380px;
+  margin-inline: auto;
 }
 
 .auth-card__mark {
@@ -123,6 +148,16 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
   margin: 0;
 }
 
+/* 品牌署名：与锁图标一起建立「项目组账号」的信任感 */
+.auth-card__brand-name {
+  text-align: center;
+  font-size: var(--mc-fs-caption);
+  font-weight: 500;
+  color: var(--td-text-color-placeholder);
+  letter-spacing: 0.02em;
+  margin: var(--mc-sp-1) 0 0;
+}
+
 .auth-card__subtitle {
   text-align: center;
   font-size: var(--mc-fs-sm);
@@ -130,8 +165,18 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
   margin: var(--mc-sp-1) 0 var(--mc-sp-6);
 }
 
-.auth-card__submit {
+/* 表单项间距放宽一格（与注册页一致），错误提示出现时不显得贴 */
+:deep(.t-form__item) {
+  margin-bottom: var(--mc-sp-5);
+}
+
+/* 校验错误文案与输入框拉开一点，避免贴脸 */
+:deep(.t-input__extra) {
   margin-top: var(--mc-sp-2);
+}
+
+.auth-card__submit {
+  margin-top: var(--mc-sp-6); /* 再降一档：与错误提示/密码框拉开，不再重叠 */
 }
 
 .auth-card__error {
@@ -162,6 +207,11 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
   font-weight: 500;
 }
 
+/* 主操作链接：比忘记密码更重的一档 */
+.auth-card__register-link {
+  font-weight: 600;
+}
+
 .auth-card__footer a:hover,
 .auth-card__forgot:hover {
   color: var(--td-brand-color-hover);
@@ -171,8 +221,33 @@ function onSubmit({ validateResult }: { validateResult: boolean | Record<string,
   display: block;
   text-align: center;
   font-size: var(--mc-fs-sm);
-  color: var(--td-text-color-secondary);
-  margin-top: var(--mc-sp-3);
+  color: var(--td-text-color-placeholder); /* 辅助链接：比 footer 主链接弱一档 */
+  margin-top: var(--mc-sp-2);
   transition: color var(--mc-dur-instant) var(--mc-ease-out);
+}
+
+/* 密码可见性切换按钮（UiInput #suffix 内，与注册页同款） */
+.eye-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px; /* 触控热区：足量点击面积 */
+  height: 28px;
+  margin-right: calc(var(--mc-sp-1) * -1);
+  border: none;
+  border-radius: var(--mc-radius-sm);
+  background: transparent;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+}
+
+.eye-btn:hover {
+  color: var(--td-text-color-primary);
+  background: var(--td-bg-color-container-hover);
+}
+
+.eye-btn:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: 1px;
 }
 </style>

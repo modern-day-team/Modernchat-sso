@@ -76,12 +76,15 @@ const themeCls = computed(() => {
 const cls = computed(() => [
   'ui-btn inline-flex items-center justify-center select-none whitespace-nowrap',
   'font-[inherit] outline-none',
-  // 焦点环与全站一致：2px 品牌色描边 + 2px 偏移
-  'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-brand focus-visible:outline-offset-2',
+  'focus-visible:ring-2 focus-visible:ring-brand-ring',
   sizeCls.value,
   themeCls.value,
   props.block ? 'w-full' : '',
-  props.disabled || props.loading ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+  props.disabled
+    ? 'opacity-60 grayscale cursor-not-allowed pointer-events-none border-line bg-active text-ink-3'
+    : props.loading
+      ? 'opacity-70 cursor-wait pointer-events-none'
+      : 'cursor-pointer',
 ])
 
 function onClick(e: MouseEvent) {
@@ -107,7 +110,13 @@ function onClick(e: MouseEvent) {
     background-color var(--mc-dur-instant) var(--mc-ease-out),
     border-color var(--mc-dur-instant) var(--mc-ease-out),
     color var(--mc-dur-instant) var(--mc-ease-out),
-    transform 100ms var(--mc-ease-out);
+    transform var(--mc-dur-instant) var(--mc-ease-out);
+}
+
+.ui-btn:disabled {
+  background: var(--td-bg-color-component-disabled, var(--td-bg-color-container-hover));
+  border-color: transparent;
+  color: var(--td-text-color-disabled, var(--td-text-color-placeholder));
 }
 
 .ui-btn:active:not(:disabled) {

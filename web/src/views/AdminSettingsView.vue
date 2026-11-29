@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
@@ -12,7 +11,6 @@ import UiInputNumber from '@/components/ui/UiInputNumber.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 
 const { t } = useI18n()
-const router = useRouter()
 
 const form = reactive<SiteSettings>({
   allowRegister: true,
@@ -85,11 +83,7 @@ onMounted(() => {
         <h1 class="mc-page-head__title">{{ t('settings.title') }}</h1>
         <p class="mc-page-head__desc">{{ t('settings.subtitle') }}</p>
       </div>
-      <div class="mc-page-head__actions">
-        <UiButton variant="outline" size="small" @click="router.push('/admin')">
-          {{ t('settings.back') }}
-        </UiButton>
-      </div>
+
     </header>
 
     <div v-if="loading" class="settings-loading">

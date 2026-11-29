@@ -1,8 +1,10 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { MotionPlugin } from '@vueuse/motion'
 
 import App from './App.vue'
 import router from './router'
+import { initTheme } from './composables/useTheme'
 import i18n from './i18n'
 
 // 样式全量引入（与主仓库同一姿势，体积仅数十 KB 且避免漏样式）；
@@ -16,8 +18,11 @@ import 'virtual:uno.css'
 
 const app = createApp(App)
 
+initTheme() // 启动即落持久化的亮暗偏好（TDesign 令牌随 documentElement[theme-mode] 切换）
+
 app.use(createPinia())
 app.use(i18n)
 app.use(router)
+app.use(MotionPlugin) // v-motion 声明式动效指令（按需使用，无全局副作用）
 
 app.mount('#app')

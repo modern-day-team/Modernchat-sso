@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
@@ -13,18 +12,20 @@ import UiTag from '@/components/ui/UiTag.vue'
 import type { User } from '@/types'
 
 const { t } = useI18n()
-const router = useRouter()
 
 const users = ref<User[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 20
 const kw = ref('')
+const roleFilter = ref<'user' | 'admin' | ''>('')
+const statusFilter = ref<'active' | 'banned' | ''>('')
 const loading = ref(false)
 /* 列表加载失败：页面级错误态 + 重试入口，不能只靠 toast */
 const loadError = ref('')
 
 const pageAdmins = computed(() => users.value.filter((u) => u.role === 'admin').length)
+const pageActive = computed(() => users.value.filter((u) => !isBanned(u)).length)
 const pageBanned = computed(() => users.value.filter(isBanned).length)
 const totalPages = computed(() => Math.ceil(total.value / pageSize) || 1)
 
@@ -33,7 +34,13 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    const r = await adminApi.listUsers({ page: page.value, pageSize, kw: kw.value })
+    const r = await adminApi.listUsers({
+      page: page.value,
+      pageSize,
+      kw: kw.value,
+      role: roleFilter.value || undefined,
+      status: statusFilter.value || undefined,
+    })
     users.value = r.users
     total.value = r.total
   } catch (e: unknown) {
@@ -45,6 +52,14 @@ async function load() {
 }
 
 function search() {
+  page.value = 1
+  void load()
+}
+
+function resetFilters() {
+  kw.value = ''
+  roleFilter.value = ''
+  statusFilter.value = ''
   page.value = 1
   void load()
 }
@@ -139,45 +154,51 @@ onMounted(() => {
         <h1 class="mc-page-head__title">{{ t('admin.title') }}</h1>
         <p class="mc-page-head__desc">{{ t('admin.subtitle') }}</p>
       </div>
-      <div class="mc-page-head__actions">
-        <UiButton variant="outline" size="small" @click="router.push('/admin/settings')">
-          <template #icon>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21h-4v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-2.8-2.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3v-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2.8-2.8.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V3h4v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 2.8 2.8-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H21v4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-            </svg>
-          </template>
-          {{ t('admin.siteSettings') }}
-        </UiButton>
-      </div>
+
     </header>
 
     <div class="admin-body mc-panel">
       <div class="admin-stats mc-grid">
-        <div class="mc-stat mc-col-4">
+        <div class="mc-stat mc-col-3">
           <span class="mc-stat__value">{{ total }}</span>
           <span class="mc-stat__label">{{ t('admin.totalUsers') }}</span>
         </div>
-        <div class="mc-stat mc-col-4">
+        <div class="mc-stat mc-col-3">
           <span class="mc-stat__value">{{ pageAdmins }}</span>
           <span class="mc-stat__label">{{ t('admin.pageAdmins') }}</span>
         </div>
-        <div class="mc-stat mc-col-4" :class="{ 'mc-stat--danger': pageBanned > 0 }">
+        <div class="mc-stat mc-col-3">
+          <span class="mc-stat__value">{{ pageActive }}</span>
+          <span class="mc-stat__label">{{ t('admin.activeUsers') }}</span>
+        </div>
+        <div class="mc-stat mc-col-3" :class="{ 'mc-stat--danger': pageBanned > 0 }">
           <span class="mc-stat__value">{{ pageBanned }}</span>
           <span class="mc-stat__label">{{ t('admin.pageBanned') }}</span>
         </div>
       </div>
 
       <div class="admin-toolbar mc-row mc-row--wide">
-      <UiInput v-model="kw" :placeholder="t('admin.searchPlaceholder')" :aria-label="t('admin.searchPlaceholder')" clearable @enter="search">
-        <template #prefix-icon>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" /><path d="m16 16 4 4" />
-          </svg>
-        </template>
-      </UiInput>
-      <UiButton theme="primary" @click="search">{{ t('admin.search') }}</UiButton>
-      <UiButton variant="outline" :loading="loading" @click="load">{{ t('admin.refresh') }}</UiButton>
-    </div>
+        <UiInput v-model="kw" :placeholder="t('admin.searchPlaceholder')" :aria-label="t('admin.searchPlaceholder')" clearable @enter="search">
+          <template #prefix-icon>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m16 16 4 4" />
+            </svg>
+          </template>
+        </UiInput>
+        <select v-model="roleFilter" class="admin-select" :aria-label="t('admin.filterRole')">
+          <option value="">{{ t('admin.allRoles') }}</option>
+          <option value="user">{{ t('admin.roleUser') }}</option>
+          <option value="admin">{{ t('admin.roleAdmin') }}</option>
+        </select>
+        <select v-model="statusFilter" class="admin-select" :aria-label="t('admin.filterStatus')">
+          <option value="">{{ t('admin.allStatus') }}</option>
+          <option value="active">{{ t('admin.statusActive') }}</option>
+          <option value="banned">{{ t('admin.statusBanned') }}</option>
+        </select>
+        <UiButton theme="primary" @click="search">{{ t('admin.search') }}</UiButton>
+        <UiButton variant="outline" :loading="loading" @click="load">{{ t('admin.refresh') }}</UiButton>
+        <UiButton variant="text" @click="resetFilters">{{ t('admin.resetFilters') }}</UiButton>
+      </div>
 
     <div class="admin-table-wrap">
       <table class="admin-table">
@@ -186,8 +207,10 @@ onMounted(() => {
             <th>ID</th>
             <th>{{ t('admin.colUser') }}</th>
             <th>{{ t('admin.colEmail') }}</th>
+            <th>{{ t('admin.colEmailVerified') }}</th>
             <th>{{ t('admin.colRole') }}</th>
             <th>{{ t('admin.colStatus') }}</th>
+            <th>{{ t('admin.colBanReason') }}</th>
             <th>{{ t('admin.colJoined') }}</th>
             <th class="col-actions">{{ t('admin.colActions') }}</th>
           </tr>
@@ -206,6 +229,11 @@ onMounted(() => {
             </td>
             <td class="email-cell">{{ u.email || '—' }}</td>
             <td>
+              <UiTag v-if="u.emailVerified" theme="success" variant="outline" size="small">{{ t('admin.verified') }}</UiTag>
+              <UiTag v-else-if="u.email" theme="default" variant="outline" size="small">{{ t('admin.unverified') }}</UiTag>
+              <span v-else class="admin-na">—</span>
+            </td>
+            <td>
               <UiTag :theme="u.role === 'admin' ? 'primary' : 'default'">{{ u.role }}</UiTag>
             </td>
             <td>
@@ -213,6 +241,7 @@ onMounted(() => {
                 {{ isBanned(u) ? t('admin.banned') : t('admin.active') }}
               </UiTag>
             </td>
+            <td class="email-cell admin-ban-reason">{{ u.banReason || '—' }}</td>
             <td class="num">{{ new Date(u.createdAt).toLocaleDateString() }}</td>
             <td>
               <div class="row-actions">
@@ -288,10 +317,26 @@ onMounted(() => {
   gap: var(--mc-sp-4);
 }
 
-/* 搜索框占主宽，但不无限拉长 */
+/* 搜索框占主宽，但不无限拉长；筛选 select 紧凑跟随 */
 .admin-toolbar > :first-child {
   flex: 1;
   max-width: 360px;
+}
+
+.admin-select {
+  height: 2rem;
+  padding: 0 10px;
+  border: 1px solid var(--mc-hairline);
+  border-radius: var(--mc-radius-sm);
+  background: var(--td-bg-color-container);
+  color: var(--td-text-color-primary);
+  font-size: var(--mc-fs-sm);
+  cursor: pointer;
+}
+
+.admin-select:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: 2px;
 }
 
 .admin-table-wrap {
@@ -328,6 +373,17 @@ onMounted(() => {
 .col-actions { text-align: right; }
 .num { font-variant-numeric: tabular-nums; }
 .email-cell { color: var(--td-text-color-secondary); }
+
+.admin-na {
+  color: var(--td-text-color-placeholder);
+}
+
+.admin-ban-reason {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .user-cell {
   display: flex;

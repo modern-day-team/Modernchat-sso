@@ -28,8 +28,9 @@ export const useAuthStore = defineStore('auth', () => {
     nickname: string,
     email?: string,
     emailCode?: string,
+    setupToken?: string,
   ) {
-    await authApi.register({ username, password, nickname, email, emailCode })
+    await authApi.register({ username, password, nickname, email, emailCode, setupToken })
     await login(username, password)
   }
 

@@ -107,6 +107,8 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
+  /* 分屏认证卡自带限宽居中，这里只给窄屏两侧槽宽 */
+  padding-inline: var(--mc-gutter);
 }
 
 .app-shell__footer {
