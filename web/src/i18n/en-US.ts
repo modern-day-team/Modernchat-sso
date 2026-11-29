@@ -1,6 +1,6 @@
 /** English copy; keep keys in sync with zh-CN.ts */
 export default {
-  app: { name: 'Modernchat SSO' },
+  app: { name: 'ModernChat SSO' },
   common: { close: 'Close', cancel: 'Cancel', confirm: 'Confirm', retry: 'Retry', loading: 'Loading…' },
   auth: {
     welcomeBack: 'Welcome back',
@@ -75,7 +75,7 @@ export default {
     loggedOut: 'Signed out',
     logoutHint: 'Signing out revokes sessions on all devices.',
     noEmail: 'No email bound',
-    hint: 'Issued JWTs are mutually trusted with the main Modernchat app via a shared secret.',
+    hint: 'Issued JWTs are mutually trusted with the main ModernChat app via a shared secret.',
     changePassword: 'Change password',
     oldPassword: 'Old password',
     newPassword: 'New password (6–72 chars)',
@@ -94,7 +94,7 @@ export default {
     update: {
       subtitle: 'Check for new versions and start an online update (the site briefly restarts during update)',
       title: 'Online update',
-      unavailable: 'Online update is not enabled (WEB_UPDATE=false or unsupported deployment). Version info is shown for reference only.',
+      unavailable: 'Online update is not supported by this deployment; contact your operator to upgrade. Version info is shown for reference only.',
       currentVersion: 'Current version',
       commit: 'Build commit',
       repo: 'Release source',

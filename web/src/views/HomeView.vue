@@ -2,7 +2,6 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import AuthSplit from '@/components/auth/AuthSplit.vue'
 import { Form as TForm, FormItem as TFormItem, MessagePlugin } from 'tdesign-vue-next'
 import type { FormProps } from 'tdesign-vue-next'
 
@@ -152,9 +151,8 @@ function onPwdSubmit({ validateResult }: { validateResult: boolean | Record<stri
 </script>
 
 <template>
-  <AuthSplit app-name="Modernchat SSO" mark-text="S" :subtitle="t('app.subtitle')" :facts="[t('auth.fact1'), t('auth.fact2'), t('auth.fact3')]">
-  <main class="auth-card">
-    <h1 class="auth-card__title">{{ t('home.title') }}</h1>
+  <main class="home-card">
+    <h1 class="home-card__title">{{ t('home.title') }}</h1>
     <div class="home-user">
       <span class="home-user__avatar" :style="{ background: auth.user?.avatarColor }">
         {{ auth.user?.nickname?.slice(0, 1) || '?' }}
@@ -319,19 +317,18 @@ function onPwdSubmit({ validateResult }: { validateResult: boolean | Record<stri
       {{ t('home.logout') }}
     </UiButton>
   </main>
-  </AuthSplit>
 </template>
 
 <style scoped>
 
-/* 表单列的表面由 AuthSplit 分屏容器提供，卡片本身只负责内容宽度 */
-.auth-card {
+/* 门户页：标准后台布局（App.vue 提供头/页脚），内容卡限宽居中 */
+.home-card {
   width: 100%;
-  max-width: 380px;
+  max-width: 560px;
   margin-inline: auto;
 }
 
-.auth-card__title {
+.home-card__title {
   font-size: var(--mc-fs-heading);
   font-weight: 600;
   line-height: var(--mc-lh-tight);
@@ -525,9 +522,14 @@ function onPwdSubmit({ validateResult }: { validateResult: boolean | Record<stri
   outline-offset: 1px;
 }
 
+/* 改密表单收进一张浅卡片：输入框 bg-page 在卡片上才有可见边界，
+   直接浮在格子背景上时 placeholder 会和背景纹理混在一起（无障碍问题）。 */
 .pwd-form {
   margin-top: var(--mc-sp-4);
-  padding-top: var(--mc-sp-4);
-  border-top: 1px solid var(--mc-hairline);
+  padding: var(--mc-sp-4);
+  border: 1px solid var(--mc-hairline);
+  border-radius: var(--mc-radius-md);
+  background: var(--td-bg-color-container);
+  box-shadow: var(--mc-elev-1);
 }
 </style>

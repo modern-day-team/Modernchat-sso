@@ -63,15 +63,15 @@ const { t } = useI18n()
   overflow: hidden;
 }
 
-/* ── 品牌区：纯深蓝（禁渐变） + 4pt 点阵 + 刻度尺 ── */
+/* ── 品牌区：深蓝（暗色下降饱和防刺眼） + 4pt 点阵 + 刻度尺 ── */
 .auth-split__panel {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: var(--mc-sp-8);
   padding: 40px 44px;
-  background-color: var(--td-brand-color-active);
-  background-image: radial-gradient(rgba(255, 255, 255, .14) 1px, transparent 1.4px);
+  background-color: color-mix(in srgb, var(--td-brand-color-active) 82%, #10131a);
+  background-image: radial-gradient(rgba(255, 255, 255, .12) 1px, transparent 1.4px);
   background-size: 16px 16px;
   color: var(--td-text-color-anti);
   overflow: hidden;

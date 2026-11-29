@@ -5,7 +5,7 @@
 <template>
   <div class="app-shell">
     <header class="app-shell__header mc-container mc-row mc-row--between">
-      <router-link to="/" class="app-shell__brand" aria-label="Modernchat SSO">
+      <router-link to="/" class="app-shell__brand" aria-label="ModernChat SSO">
         <span class="app-shell__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5v-7Z" />
@@ -22,9 +22,9 @@
     </main>
 
     <footer class="app-shell__footer mc-container">
-      <span>Modernchat SSO</span>
+      <span>ModernChat SSO</span>
       <span class="app-shell__dot">|</span>
-      <span>项目组统一登录入口</span>
+      <span>ModernChat 项目组统一登录入口</span>
     </footer>
   </div>
 </template>

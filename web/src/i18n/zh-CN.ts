@@ -1,6 +1,6 @@
 /** 中文文案；新增键 zh-CN 与 en-US 两处同步加（项目组约定） */
 export default {
-  app: { name: 'Modernchat SSO' },
+  app: { name: 'ModernChat SSO' },
   common: { close: '关闭', cancel: '取消', confirm: '确定', retry: '重试', loading: '加载中……' },
   auth: {
     welcomeBack: '欢迎回来',
@@ -94,7 +94,7 @@ export default {
     update: {
       subtitle: '检查新版本并发起在线更新（更新期间站点会短暂重启）',
       title: '在线更新',
-      unavailable: '在线更新未启用（WEB_UPDATE=false 或部署方式不支持）。版本信息仅供参考。',
+      unavailable: '当前部署方式不支持在线更新，如需升级请联系运维。版本信息仅供参考。',
       currentVersion: '当前版本',
       commit: '构建 Commit',
       repo: '更新源',
