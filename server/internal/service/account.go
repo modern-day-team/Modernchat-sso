@@ -48,9 +48,9 @@ type AccountService struct {
 	loginAttempts *store.LoginAttemptStore
 	settings      *store.SettingStore
 	mailer        Mailer
-	publicURL     string // 门户公开地址（重置密码链接前缀）
-	secret        string // JWT 签名密钥（与主仓库共享同一值即 token 互认）
-	setupToken    string // 安装令牌：首个注册账号须携带才能成为 admin
+	publicURL     string     // 门户公开地址（重置密码链接前缀）
+	secret        string     // JWT 签名密钥（与主仓库共享同一值即 token 互认）
+	setupToken    string     // 安装令牌：首个注册账号须携带才能成为 admin
 	registerMu    sync.Mutex // 串行化注册（首账号判定防竞态；服务为单实例部署）
 }
 
@@ -399,13 +399,13 @@ func (s *AccountService) UpdateProfile(userID uint, nickname, email, emailCode s
 				return apperr.ErrEmailCodeInvalid
 			}
 		}
-			slog.Info("用户换绑邮箱成功", "uid", u.ID)
-		}
-		if err := s.users.Save(u); err != nil {
-			return err
-		}
-		return nil
+		slog.Info("用户换绑邮箱成功", "uid", u.ID)
 	}
+	if err := s.users.Save(u); err != nil {
+		return err
+	}
+	return nil
+}
 
 // Authenticate 把原始凭证（JWT）解析为当前用户，供 HTTP 中间件经窄接口调用。
 // 复核 token_version（旧 token 一律失效）与封禁状态。

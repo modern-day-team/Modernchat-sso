@@ -69,7 +69,7 @@ func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 
 	authed := v1.Group("", authMw)
 	authed.GET("/users/me", authH.Me)                               // 当前用户
-	authed.PATCH("/users/me", maint, authH.UpdateProfile)            // 改昵称 / 换绑邮箱
+	authed.PATCH("/users/me", maint, authH.UpdateProfile)           // 改昵称 / 换绑邮箱
 	authed.PATCH("/users/me/password", maint, authH.ChangePassword) // 自身改密
 	authed.DELETE("/sessions/current", authH.Logout)                // 登出（吊销全部旧 token；豁免维护）
 

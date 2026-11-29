@@ -208,7 +208,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 
 type updateProfileReq struct {
 	Nickname  string `json:"nickname" binding:"max=20"`
-	Email    string `json:"email"`
+	Email     string `json:"email"`
 	EmailCode string `json:"emailCode"`
 }
 

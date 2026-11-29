@@ -74,7 +74,7 @@ func Load() (Config, error) {
 		CookieSecure: getEnv("COOKIE_SECURE", "false") == "true",
 		CookieDomain: os.Getenv("COOKIE_DOMAIN"),
 
-		PublicURL: getEnv("PUBLIC_URL", "http://localhost:5175"),
+		PublicURL:  getEnv("PUBLIC_URL", "http://localhost:5175"),
 		SetupToken: os.Getenv("SETUP_TOKEN"),
 
 		WebUpdate:         getEnv("WEB_UPDATE", "true") == "true",
