@@ -6,12 +6,14 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -48,17 +50,19 @@ type AccountService struct {
 	mailer        Mailer
 	publicURL     string // 门户公开地址（重置密码链接前缀）
 	secret        string // JWT 签名密钥（与主仓库共享同一值即 token 互认）
+	setupToken    string // 安装令牌：首个注册账号须携带才能成为 admin
+	registerMu    sync.Mutex // 串行化注册（首账号判定防竞态；服务为单实例部署）
 }
 
 // NewAccountService 构造。emailCodes/mailer/loginAttempts/settings/resets 允许 nil，对应能力降级：
 // 无邮件通道时注册邮箱验证走 503 降级守卫（首账号豁免），无锁定表时不锁定。
 func NewAccountService(users *store.UserStore, emailCodes *store.EmailCodeStore, mailer Mailer,
 	loginAttempts *store.LoginAttemptStore, settings *store.SettingStore,
-	resets *store.PasswordResetStore, publicURL, secret string) *AccountService {
+	resets *store.PasswordResetStore, publicURL, secret, setupToken string) *AccountService {
 	return &AccountService{
 		users: users, emailCodes: emailCodes, mailer: mailer,
 		loginAttempts: loginAttempts, settings: settings,
-		resets: resets, publicURL: publicURL, secret: secret,
+		resets: resets, publicURL: publicURL, secret: secret, setupToken: setupToken,
 	}
 }
 
@@ -82,8 +86,8 @@ func (s *AccountService) mailerReady() bool {
 	return s.mailer != nil && s.mailer.Enabled()
 }
 
-// Register 注册：参数校验、站点开关、邮箱验证码、首个注册者为 admin（沿用主仓库约定）、默认头像色。
-func (s *AccountService) Register(username, password, nickname string, email, emailCode string) (*model.User, error) {
+// Register 注册：参数校验、站点开关、邮箱验证码、首个注册者携安装令牌成为 admin（防抢注）、默认头像色。
+func (s *AccountService) Register(username, password, nickname string, email, emailCode, setupToken string) (*model.User, error) {
 	if !usernamePattern.MatchString(username) || len(password) < 6 || len(password) > 72 {
 		return nil, apperr.ErrInvalidInput
 	}
@@ -142,8 +146,19 @@ func (s *AccountService) Register(username, password, nickname string, email, em
 	if email != "" {
 		u.Email = &email
 	}
+	// 首个注册者即为管理员：须持有部署方安装令牌（SETUP_TOKEN，未配置时启动随机生成并记日志），
+	// 防止全新部署被抢先注册接管。count 读到 Create 全程持锁，两个并发注册不能都看到 count==0。
+	s.registerMu.Lock()
+	defer s.registerMu.Unlock()
+	count, err = s.users.Count()
+	if err != nil {
+		return nil, err
+	}
 	if count == 0 {
-		u.Role = "admin" // 首个注册者即为管理员
+		if s.setupToken == "" || subtle.ConstantTimeCompare([]byte(setupToken), []byte(s.setupToken)) != 1 {
+			return nil, apperr.ErrSetupRequired
+		}
+		u.Role = "admin"
 	}
 	if err := s.users.Create(&u); err != nil {
 		// 用户名/邮箱唯一索引兜底并发场景
@@ -191,21 +206,12 @@ func emailCodeMessage(purpose, code string) (subject, body string) {
 	return subject, body
 }
 
-// Login 登录：账号级锁定 → 校验凭证与封禁 → 签发 token。
+// Login 登录：校验凭证（锁定只拦错误凭据）→ 封禁检查 → 签发 token。
 // 项目组规则：登录失败只记用户名与 IP，绝不记密码/令牌；账号不存在与密码错误同一错误。
+// 锁定语义（防定向封号/登录 DoS）：失败计数只针对错误密码；密码正确即放行并清零——
+// 攻击者连错 5 次锁的是「错误凭据的尝试」，真实用户凭正确密码随时能登录。
 func (s *AccountService) Login(username, password, ip string) (string, *model.User, error) {
 	ops := s.ops()
-	if s.loginAttempts != nil && ops.LoginMaxAttempts > 0 {
-		lockedUntil, err := s.loginAttempts.IsLocked(username)
-		if err != nil {
-			return "", nil, err
-		}
-		if lockedUntil.After(time.Now()) {
-			// 向上取整分钟，与主仓库「请 N 分钟后重试」一致
-			mins := int(time.Until(lockedUntil).Minutes()) + 1
-			return "", nil, fmt.Errorf("%w，请 %d 分钟后重试", apperr.ErrAccountLocked, mins)
-		}
-	}
 	u, err := s.users.FindByUsername(username)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -217,6 +223,15 @@ func (s *AccountService) Login(username, password, ip string) (string, *model.Us
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		slog.Warn("登录失败", "username", username, "ip", ip)
 		if s.loginAttempts != nil && ops.LoginMaxAttempts > 0 {
+			lockedUntil, lerr := s.loginAttempts.IsLocked(username)
+			if lerr != nil {
+				return "", nil, lerr
+			}
+			if lockedUntil.After(time.Now()) {
+				// 锁定期内拒绝错误凭据但不续锁（续锁会被无限延长=永久封号）
+				mins := int(time.Until(lockedUntil).Minutes()) + 1
+				return "", nil, fmt.Errorf("%w，请 %d 分钟后重试", apperr.ErrAccountLocked, mins)
+			}
 			if ferr := s.loginAttempts.Fail(username, ops.LoginMaxAttempts, time.Duration(ops.LoginLockMinutes)*time.Minute); ferr != nil {
 				slog.Warn("登录失败计数写入失败", "err", ferr)
 			}
@@ -226,6 +241,7 @@ func (s *AccountService) Login(username, password, ip string) (string, *model.Us
 	if u.IsBanned() {
 		return "", nil, bannedErr(u.BanReason)
 	}
+	// 凭据正确即删除失败记录（计数清零，同时解除已生效的锁定）
 	if s.loginAttempts != nil {
 		if rerr := s.loginAttempts.Reset(username); rerr != nil {
 			slog.Warn("登录失败计数清零失败", "err", rerr)
@@ -348,6 +364,48 @@ func (s *AccountService) ChangePassword(userID uint, oldPassword, newPassword st
 	slog.Info("用户改密成功", "uid", u.ID)
 	return nil
 }
+
+// UpdateProfile 改昵称 / 换绑邮箱：
+//   - 昵称 1-20 位（空则保持不变）
+//   - 邮箱未变则不动；换绑时站点开启邮箱验证须带新邮箱验证码（消费后置 verified）
+//   - 换绑成功置 EmailVerified（与注册同口径）
+func (s *AccountService) UpdateProfile(userID uint, nickname, email, emailCode string) error {
+	u, err := s.users.FindByID(userID)
+	if err != nil {
+		return err
+	}
+	if nickname != "" {
+		if len(nickname) > 20 {
+			return apperr.ErrInvalidInput
+		}
+		u.Nickname = nickname
+	}
+	// 邮箱：空 = 不变；与原值相同 = 仅刷新验证态；不同 = 换绑
+	ops := s.ops()
+	if email != "" && (u.Email == nil || *u.Email != email) {
+		if !validEmail(email) {
+			return apperr.ErrInvalidEmail
+		}
+		if ops.RequireEmailVerify {
+			if emailCode == "" {
+				return apperr.ErrEmailCodeRequired
+			}
+			purpose := EmailPurposeChange
+			ok, err := s.emailCodes.Verify(email, purpose, emailCode)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return apperr.ErrEmailCodeInvalid
+			}
+		}
+			slog.Info("用户换绑邮箱成功", "uid", u.ID)
+		}
+		if err := s.users.Save(u); err != nil {
+			return err
+		}
+		return nil
+	}
 
 // Authenticate 把原始凭证（JWT）解析为当前用户，供 HTTP 中间件经窄接口调用。
 // 复核 token_version（旧 token 一律失效）与封禁状态。

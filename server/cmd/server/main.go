@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -30,6 +32,19 @@ func main() {
 	if err != nil {
 		slog.Error("数据库连接失败（本地开发先在仓库根目录 docker compose up -d）", "err", err)
 		os.Exit(1)
+	}
+
+	// 安装令牌：未配置 SETUP_TOKEN 且库中尚无用户时，随机生成一个并记入日志，
+	// 首个注册账号须携带它才能成为 admin（防止全新部署被抢先注册接管）。
+	if cfg.SetupToken == "" {
+		users := store.NewUserStore(db)
+		if n, err := users.Count(); err == nil && n == 0 {
+			b := make([]byte, 16)
+			if _, rerr := rand.Read(b); rerr == nil {
+				cfg.SetupToken = hex.EncodeToString(b)
+				slog.Warn("未配置 SETUP_TOKEN，已生成安装令牌：首个注册账号请在注册请求中携带它成为管理员", "setup_token", cfg.SetupToken)
+			}
+		}
 	}
 
 	// 站点开关、用户表等 store 的构建在 router 组合根内完成（main 只传 db）

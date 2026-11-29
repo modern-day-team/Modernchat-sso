@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -18,6 +19,14 @@ type Config struct {
 	CookieDomain string // COOKIE_DOMAIN 跨子域共享时填写父域（如 .example.com）；留空=当前域，SameSite=Lax
 
 	PublicURL string // PUBLIC_URL 门户公开地址（重置密码链接前缀），生产必须改
+
+	// 安装令牌（SETUP_TOKEN）：首个注册账号须携带它才能成为 admin，防部署后抢注。
+	// 未设置时，启动若库中尚无用户则随机生成一个并记入日志。
+	SetupToken string
+
+	// 可信反向代理：ClientIP 的取值来源（限流 KeyByIP 与登录日志都依赖它）。
+	// 默认仅回环；显式设为空串 = 不信任任何代理（不使用 X-Forwarded-For）——防伪造 IP 绕过限流。
+	TrustedProxies []string
 
 	// 在线更新（站长侧）：WEB_UPDATE=false 整体关闭；可用性另需 systemd 模板单元部署
 	WebUpdate         bool
@@ -66,6 +75,7 @@ func Load() (Config, error) {
 		CookieDomain: os.Getenv("COOKIE_DOMAIN"),
 
 		PublicURL: getEnv("PUBLIC_URL", "http://localhost:5175"),
+		SetupToken: os.Getenv("SETUP_TOKEN"),
 
 		WebUpdate:         getEnv("WEB_UPDATE", "true") == "true",
 		ReleaseAPIURL:     os.Getenv("RELEASE_API_URL"),
@@ -73,6 +83,7 @@ func Load() (Config, error) {
 		ReleaseRepoGitHub: os.Getenv("RELEASE_REPO_GITHUB"),
 		GitHubToken:       os.Getenv("GITHUB_TOKEN"),
 	}
+	cfg.TrustedProxies = parseTrustedProxies()
 	// 不提供不安全的默认值：宁可起不来，也不能用空/弱密钥签 token。
 	// ≥32 字节与主仓库生产要求一致（运维手册 §JWT_SECRET）
 	if len(cfg.JWTSecret) < 32 {
@@ -91,6 +102,28 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// parseTrustedProxies TRUSTED_PROXIES：逗号分隔网段。
+// 默认仅回环；显式设为空串 = 不信任任何代理（此时不使用 X-Forwarded-For）。
+func parseTrustedProxies() []string {
+	raw := os.Getenv("TRUSTED_PROXIES")
+	if _, ok := os.LookupEnv("TRUSTED_PROXIES"); ok && raw == "" {
+		return nil // 显式空串：不信任任何代理
+	}
+	if raw == "" {
+		raw = "127.0.0.1,::1"
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func getEnvUint(key string) uint64 {

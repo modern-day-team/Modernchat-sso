@@ -3,6 +3,7 @@
 package router
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,13 @@ import (
 // Setup 装配全部路由。upd 为在线更新服务（WEB_UPDATE=false 时传 nil，接口报不可用）。
 func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 	r := gin.Default()
+
+	// 显式限定可信代理（ClientIP 防 X-Forwarded-For 伪造，限流 KeyByIP 与登录日志都依赖它）：
+	// 默认仅回环；TRUSTED_PROXIES 显式空串 = 不信任任何代理（nil 语义是不使用转发头）。
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		slog.Warn("TRUSTED_PROXIES 配置非法，退化为不信任任何代理", "err", err)
+		_ = r.SetTrustedProxies(nil)
+	}
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -40,7 +48,7 @@ func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 
 	// services
 	mailer := service.NewMailer(cfg)
-	accounts := service.NewAccountService(users, emailCodes, mailer, loginAttempts, settings, resets, cfg.PublicURL, cfg.JWTSecret)
+	accounts := service.NewAccountService(users, emailCodes, mailer, loginAttempts, settings, resets, cfg.PublicURL, cfg.JWTSecret, cfg.SetupToken)
 	authH := handler.NewAuthHandler(accounts, cfg.CookieSecure, cfg.CookieDomain)
 	authMw := middleware.Auth(accounts) // *service.AccountService 满足窄接口 Authenticator
 
@@ -61,6 +69,7 @@ func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 
 	authed := v1.Group("", authMw)
 	authed.GET("/users/me", authH.Me)                               // 当前用户
+	authed.PATCH("/users/me", maint, authH.UpdateProfile)            // 改昵称 / 换绑邮箱
 	authed.PATCH("/users/me/password", maint, authH.ChangePassword) // 自身改密
 	authed.DELETE("/sessions/current", authH.Logout)                // 登出（吊销全部旧 token；豁免维护）
 

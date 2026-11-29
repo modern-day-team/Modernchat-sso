@@ -22,6 +22,7 @@ var (
 	ErrMailNotReady      = errors.New("站点尚未配置邮件服务，暂时无法发送验证码")
 	ErrMailSendFailed    = errors.New("验证邮件发送失败，请稍后重试")
 	ErrAccountLocked     = errors.New("账号已锁定") // 消息由 service 拼接剩余分钟数
+	ErrSetupRequired     = errors.New("首个注册的账号需要安装令牌（SETUP_TOKEN），请向部署方索取")
 
 	// 密码重置与改密（阶段 2）
 	ErrResetTokenInvalid = errors.New("重置令牌无效或已过期")

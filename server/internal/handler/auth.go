@@ -18,13 +18,14 @@ import (
 
 // AccountService 消费方定义的窄接口（由 service.AccountService 实现）。
 type AccountService interface {
-	Register(username, password, nickname, email, emailCode string) (*model.User, error)
+	Register(username, password, nickname, email, emailCode, setupToken string) (*model.User, error)
 	Login(username, password, ip string) (tokenStr string, user *model.User, err error)
 	Logout(userID uint) error
 	SendEmailCode(email, purpose string) (cooldownSeconds int, err error)
 	Forgot(email string)
 	Reset(token, newPassword string) error
 	ChangePassword(userID uint, oldPassword, newPassword string) error
+	UpdateProfile(userID uint, nickname string, email string, emailCode string) error
 }
 
 // AuthHandler 认证相关 HTTP 端点（RESTful：POST /sessions 即登录）。
@@ -40,21 +41,22 @@ func NewAuthHandler(accounts AccountService, cookieSecure bool, cookieDomain str
 }
 
 type registerReq struct {
-	Username  string `json:"username" binding:"required,max=20"`
-	Password  string `json:"password" binding:"required,min=6,max=72"`
-	Nickname  string `json:"nickname" binding:"max=20"`
-	Email     string `json:"email" binding:"omitempty,email,max=254"`
-	EmailCode string `json:"emailCode"`
+	Username   string `json:"username" binding:"required,max=20"`
+	Password   string `json:"password" binding:"required,min=6,max=72"`
+	Nickname   string `json:"nickname" binding:"max=20"`
+	Email      string `json:"email" binding:"omitempty,email,max=254"`
+	EmailCode  string `json:"emailCode"`
+	SetupToken string `json:"setupToken" binding:"max=128"` // 仅首个注册账号需要（成为 admin）
 }
 
-// Register 注册。业务规则（首个 admin、唯一性、默认头像色）在 service。
+// Register 注册。业务规则（首个 admin 需安装令牌、唯一性、默认头像色）在 service。
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req registerReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, "参数不合法：用户名 3-20 位字母/数字/_/-，密码 6-72 位")
 		return
 	}
-	u, err := h.accounts.Register(req.Username, req.Password, req.Nickname, req.Email, req.EmailCode)
+	u, err := h.accounts.Register(req.Username, req.Password, req.Nickname, req.Email, req.EmailCode, req.SetupToken)
 	if err != nil {
 		mapErr(c, err)
 		return
@@ -98,9 +100,23 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// Me 当前用户。
+// Me 当前用户（补 emailVerified 供前端展示邮箱验证状态）。
 func (h *AuthHandler) Me(c *gin.Context) {
-	c.JSON(http.StatusOK, middleware.UserFrom(c))
+	u := middleware.UserFrom(c)
+	if u == nil {
+		fail(c, http.StatusUnauthorized, "未登录")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"id":            u.ID,
+		"username":      u.Username,
+		"nickname":      u.Nickname,
+		"email":         u.Email,
+		"emailVerified": u.EmailVerified,
+		"role":          u.Role,
+		"avatarColor":   u.AvatarColor,
+		"createdAt":     u.CreatedAt,
+	})
 }
 
 type emailCodeReq struct {
@@ -190,6 +206,32 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+type updateProfileReq struct {
+	Nickname  string `json:"nickname" binding:"max=20"`
+	Email    string `json:"email"`
+	EmailCode string `json:"emailCode"`
+}
+
+// UpdateProfile PATCH /api/v1/users/me：改昵称 / 换绑邮箱。
+// 换绑需站点开启邮箱验证时携带新邮箱验证码；昵称 1-20 位。
+func (h *AuthHandler) UpdateProfile(c *gin.Context) {
+	u := middleware.UserFrom(c)
+	if u == nil {
+		fail(c, http.StatusUnauthorized, "未登录")
+		return
+	}
+	var req updateProfileReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, "参数不合法：昵称最长 20 位")
+		return
+	}
+	if err := h.accounts.UpdateProfile(u.ID, req.Nickname, req.Email, req.EmailCode); err != nil {
+		mapErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 // mapErr 领域错误 → HTTP 状态码：本层唯一的错误映射点，依赖 apperr 哨兵而非 service 实现。
 func mapErr(c *gin.Context, err error) {
 	switch {
@@ -207,6 +249,8 @@ func mapErr(c *gin.Context, err error) {
 	case errors.Is(err, apperr.ErrBanned):
 		fail(c, http.StatusForbidden, err.Error())
 	case errors.Is(err, apperr.ErrRegisterClosed):
+		fail(c, http.StatusForbidden, err.Error())
+	case errors.Is(err, apperr.ErrSetupRequired):
 		fail(c, http.StatusForbidden, err.Error())
 	case errors.Is(err, apperr.ErrAccountLocked):
 		fail(c, http.StatusTooManyRequests, err.Error())
