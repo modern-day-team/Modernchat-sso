@@ -5,6 +5,8 @@ export interface User {
   nickname: string
   avatarColor: string
   email?: string
+  /** 邮箱是否已验证（Me 接口下发；列表接口由后端按同口径补充） */
+  emailVerified?: boolean
   role: 'user' | 'admin'
   bannedUntil?: string
   banReason?: string

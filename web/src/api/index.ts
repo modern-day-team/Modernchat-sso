@@ -11,6 +11,8 @@ export const authApi = {
     email?: string
     /** 站点开启邮箱验证时必填（requireEmailVerify） */
     emailCode?: string
+    /** 仅首个注册账号需要（凭它成为 admin，来自部署方 SETUP_TOKEN） */
+    setupToken?: string
   }) =>
     // 公开接口：与登录态无关，不带 Authorization、401 也不清会话
     http.post<User>('/users', body, { skipAuth: true }),
@@ -31,6 +33,9 @@ export const authApi = {
   /** 自身改密：成功后全端失效（需重新登录） */
   changePassword: (oldPassword: string, newPassword: string) =>
     http.patch<{ ok: true }>('/users/me/password', { oldPassword, newPassword }),
+  /** 改昵称 / 换绑邮箱：换绑时站点开启邮箱验证须带新邮箱验证码 */
+  updateProfile: (body: { nickname?: string; email?: string; emailCode?: string }) =>
+    http.patch<{ ok: true }>('/users/me', body),
 }
 
 /** 站长账号管理（仅 admin 角色；403 由统一错误处理） */
@@ -75,4 +80,39 @@ export const settingsApi = {
   getAdmin: () => http.get<SiteSettings>('/admin/settings'),
   /** 站长保存设置（字段可选，后端 nil 字段保持原值；此处提交完整表单） */
   update: (body: SiteSettings) => http.put<SiteSettings>('/admin/settings', body),
+}
+
+/** 版本信息（公开）：门户与后台展示用（get 无 opts 参数；/version 不会 401） */
+export const versionApi = {
+  get: () => http.get<{ version: string; commit?: string }>('/version'),
+}
+
+/** 在线更新（仅 admin；后端 WEB_UPDATE=false 时 available=false） */
+export interface UpdateStatus {
+  available: boolean
+  busy: boolean
+  phase: string
+  lines: string[]
+  error?: string
+  version: string
+  commit: string
+  repo: string
+}
+
+export interface UpdateCheck {
+  upToDate: boolean
+  local: string
+  remote: string
+  remoteTag: string
+  remoteMsg: string
+  remoteNotes?: string
+}
+
+export const updateApi = {
+  /** 当前状态快照（版本/commit/是否进行中/最近日志） */
+  status: () => http.get<UpdateStatus>('/admin/update'),
+  /** 检查新版本（服务端拉 Release 源，可能较慢） */
+  check: () => http.post<UpdateCheck>('/admin/update/checks'),
+  /** 发起在线更新（后端 fail-closed：不支持/进行中返回 400/409） */
+  start: () => http.post<UpdateStatus>('/admin/update'),
 }

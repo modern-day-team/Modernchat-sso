@@ -12,7 +12,7 @@ type User struct {
 	AvatarColor  string `gorm:"size:16" json:"avatarColor"`
 
 	Email         *string    `gorm:"size:254;uniqueIndex" json:"email,omitempty"`
-	EmailVerified bool       `json:"-"`
+	EmailVerified bool       `json:"emailVerified"`
 	Role          string     `gorm:"size:10;default:user" json:"role"` // user | admin
 	TokenVersion  int64      `gorm:"not null;default:1" json:"-"`      // 登出/改密时 +1，旧 token 全部失效
 	BannedUntil   *time.Time `json:"bannedUntil,omitempty"`
