@@ -1,13 +1,98 @@
-/** REST 客户端：统一前缀 /api/v1、Bearer 鉴权、错误归一（沿用主仓库 client 模式）。 */
-
+/**
+ * REST 客户端：统一前缀 /api、Bearer 鉴权、错误归一（基准 Modernchat-new/web/src/core/network/http.ts）。
+ *
+ * SSO 适配：
+ * - BASE 改为 /api/v1：本仓后端所有业务路由挂在 /api/v1 下（见开发代理只转发 /api），
+ *   api/index.ts 里的路径仍是不带前缀的相对路径。
+ * - TOKEN_KEY 保持本仓既有的 "sso_token"：换客户端不迁移用户的登录态。
+ *
+ * 与基准的差异只限上面两处常量。基准里的 rawFetch（插件代码 / octet-stream 下载）
+ * 与 keepalivePost（页面卸载时的 cookie 过期）依赖 SSO 没有的能力，且全仓零调用，
+ * 已从本文件删除；其余逻辑与基准 http.ts 一致。
+ */
 const BASE = '/api/v1'
 const TOKEN_KEY = 'sso_token'
+const DEVICE_ID_KEY = 'mc_device_id'
+
+/** 浏览器profile 内持久设备 ID：让「Chrome · Windows」相同的两台设备不再合并成一个会话。 */
+function getDeviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY) ?? ''
+    if (!id) {
+      id =
+        typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+      localStorage.setItem(DEVICE_ID_KEY, id)
+    }
+    return id
+  } catch {
+    // 隐私模式禁用 localStorage 时退回空串，后端按平台 + UA 生成稳定指纹
+    return ''
+  }
+}
 
 /**
- * 请求超时：没有超时的话，代理/后端任一环节挂住时 fetch 会永久 pending，
- * 页面上的 loading 也就永远不会停。
+ * 前端版本号：Vite 构建时注入（与基准 web/vite.config.ts 的 define 同名），
+ * 基准源码是 `import '../../../package.json'`，本仓不进 bundle 只取版本字段。
+ */
+const appVersion = typeof __WEB_VERSION__ === 'string' ? __WEB_VERSION__ : 'unknown'
+
+/** 从 UA 解析简洁客户端标签，供设置页「登录设备」直接展示。 */
+function detectClientType(): string {
+  if (typeof navigator === 'undefined' || !navigator.userAgent) return 'browser'
+  const ua = navigator.userAgent
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Version\/.*Safari\//.test(ua)
+            ? 'Safari'
+            : 'Browser'
+  const os = /Windows NT/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad|iPod/.test(ua)
+        ? 'iOS'
+        : /Mac OS X/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : ''
+  // 界面/设备名分隔用「 | 」：项目红线禁用中点「·」
+  return [browser, os].filter(Boolean).join(' | ')
+}
+
+/**
+ * 客户端标识：服务端据此在会话列表里区分 Web / 桌面 / 移动端。
+ * Web 端上报解析后的浏览器 + 系统，旧会话中的 browser 仍按「网页」展示。
+ */
+export const CLIENT_IDENTITY = {
+  platform: 'web',
+  clientType: detectClientType(),
+  appVersion,
+} as const
+
+const CLIENT_HEADERS: Record<string, string> = {
+  'X-Client-Platform': CLIENT_IDENTITY.platform,
+  'X-Client-Type': CLIENT_IDENTITY.clientType,
+  'X-Client-Version': CLIENT_IDENTITY.appVersion,
+  'X-Client-Device-ID': getDeviceId(),
+}
+
+/**
+ * 请求超时。
+ * 没有超时的话，代理/扩展/后端任一环节挂住时 fetch 会永久 pending，
+ * 页面上的 loading 转圈也就永远不会停。超时后统一抛出可读错误，让调用方的
+ * finally 能正常收尾。
  */
 const REQUEST_TIMEOUT = 15_000
+const UPLOAD_TIMEOUT = 60_000
 
 export class ApiError extends Error {
   constructor(
@@ -41,26 +126,47 @@ export function onUnauthorized(fn: () => void) {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
+  query?: Record<string, string | number | boolean | undefined>
   /**
-   * 公开接口（登录/注册）：不携带 Authorization 头，401 不清理登录态、
+   * 公开接口（如旧站迁移自动登录）：不携带 Authorization 头，401 也不清理登录态、
    * 不跳登录页——失败由调用方就地展示错误（票据失效 ≠ 会话失效）。
    */
   skipAuth?: boolean
 }
 
-/** 401 统一回登录页，并带上来源：会话中途过期后还能回到原页面。 */
+/**
+ * 401 统一回登录页，并带上来源：会话中途过期后还能回到原页面。
+ * 门户部署在根路径（base '/'），无需剥 base。
+ */
 function redirectToLogin() {
-  if (location.pathname === '/login') return
+  const loginPath = '/login'
+  if (location.pathname === loginPath) return
   const from = location.pathname + location.search
-  location.href = from === '/' ? '/login' : `/login?redirect=${encodeURIComponent(from)}`
+  location.href = from === '/' ? loginPath : `${loginPath}?redirect=${encodeURIComponent(from)}`
 }
 
-function buildUrl(path: string): string {
-  return BASE + path
+function buildUrl(path: string, query?: RequestOptions['query']): string {
+  if (!query) return BASE + path
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== '') params.set(k, String(v))
+  }
+  const qs = params.toString()
+  return BASE + path + (qs ? `?${qs}` : '')
 }
 
-/** 强制超时包装：Promise.race 保证调用方一定在超时时间内拿到结果。 */
-function withTimeout<T>(task: Promise<T>, ms: number, message: string, ctrl: AbortController): Promise<T> {
+/**
+ * 强制超时包装。
+ * 只用 AbortController 不够：第三方扩展若包装了 window.fetch 却没有把 signal
+ * 透传下去，abort 不会让它的 Promise 结算，页面 loading 就会永久转圈。
+ * 这里用 Promise.race 保证调用方一定在超时时间内拿到结果，并顺手 abort 清理底层请求。
+ */
+function withTimeout<T>(
+  task: Promise<T>,
+  ms: number,
+  message: string,
+  ctrl: AbortController,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -79,22 +185,24 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const run = async (): Promise<T> => {
     let res: Response
     try {
-      res = await fetch(buildUrl(path), {
+      res = await fetch(buildUrl(path, opts.query), {
         method: opts.method ?? 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...CLIENT_HEADERS,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         signal: ctrl.signal,
       })
     } catch (e) {
-      // fetch 只在网络层失败时抛 TypeError：包装成可读中文，避免把英文原文直接弹给用户
+      // fetch 只在网络层失败时抛 TypeError("Failed to fetch")：包装成可读中文，
+      // 否则 te() 会把英文原文直接弹给中文用户
       const aborted = (e as Error)?.name === 'AbortError'
       throw new ApiError(0, aborted ? '请求超时，请稍后重试' : '网络连接失败，请检查网络后重试')
     }
 
-    // token 失效：清登录态回登录页（skipAuth 的公开接口除外）
+    // token 失效/被封禁：清登录态回登录页（skipAuth 的公开接口除外）
     if (res.status === 401 && !opts.skipAuth) {
       setToken('')
       unauthorizedHandler?.()
@@ -104,19 +212,62 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (!res.ok) {
-      // 后端错误统一 {"error": "<中文消息>"}；204 无 body（登出）
-      throw new ApiError(res.status, typeof data.error === 'string' ? data.error : `请求失败（${res.status}）`)
+      throw new ApiError(
+        res.status,
+        typeof data.error === 'string' ? data.error : `请求失败（${res.status}）`,
+      )
     }
     return data as T
   }
   return withTimeout(run(), REQUEST_TIMEOUT, '请求超时，请稍后重试', ctrl)
 }
 
+/**
+ * multipart 上传。不能复用 request()：那里固定写死 Content-Type: application/json，
+ * 而 FormData 必须让浏览器自己补 boundary（手工设会导致后端解析失败）。
+ */
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  const token = getToken()
+  const ctrl = new AbortController()
+  const run = async (): Promise<T> => {
+    let res: Response
+    try {
+      res = await fetch(BASE + path, {
+        method: 'POST',
+        headers: { ...CLIENT_HEADERS, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: form,
+        signal: ctrl.signal,
+      })
+    } catch (e) {
+      const aborted = (e as Error)?.name === 'AbortError'
+      throw new ApiError(0, aborted ? '上传超时，请稍后重试' : '网络连接失败，请检查网络后重试')
+    }
+
+    if (res.status === 401) {
+      setToken('')
+      unauthorizedHandler?.()
+      redirectToLogin()
+      throw new ApiError(401, '登录已失效，请重新登录')
+    }
+
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+    if (!res.ok) {
+      throw new ApiError(
+        res.status,
+        typeof data.error === 'string' ? data.error : `上传失败（${res.status}）`,
+      )
+    }
+    return data as T
+  }
+  return withTimeout(run(), UPLOAD_TIMEOUT, '上传超时，请稍后重试', ctrl)
+}
+
 export const http = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string, query?: RequestOptions['query']) => request<T>(path, { query }),
+  upload,
   post: <T>(path: string, body?: unknown, opts?: { skipAuth?: boolean }) =>
     request<T>(path, { method: 'POST', body, skipAuth: opts?.skipAuth }),
-  patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
+  patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }

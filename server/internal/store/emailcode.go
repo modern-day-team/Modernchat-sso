@@ -110,10 +110,13 @@ func (s *EmailCodeStore) Verify(email, purpose, code string) (bool, error) {
 		return false, err
 	}
 	if subtle.ConstantTimeCompare([]byte(row.CodeHash), []byte(want)) != 1 {
-		err := s.db.Model(&model.EmailCode{}).Where("id = ?", row.ID).Updates(map[string]any{
-			"attempts": gorm.Expr("attempts + 1"),
-			"used_at":  gorm.Expr("CASE WHEN attempts + 1 >= ? THEN ? ELSE used_at END", emailCodeMaxAttempts, now),
-		}).Error
+		// 显式固定 SET 顺序：先按旧的 attempts 判定是否作废（第 5 次），再累加计数。
+		// 若交给 GORM map，列名按字母排序（attempts 在前），MySQL 左到右求值会让
+		// CASE 看到已 +1 的 attempts，实测作废阈值会提前到第 4 次。
+		err := s.db.Exec(
+			"UPDATE `email_codes` SET used_at = CASE WHEN attempts + 1 >= ? THEN ? ELSE used_at END, attempts = attempts + 1 WHERE id = ?",
+			emailCodeMaxAttempts, now, row.ID,
+		).Error
 		if err != nil {
 			return false, err
 		}

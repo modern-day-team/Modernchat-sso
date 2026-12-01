@@ -70,6 +70,38 @@ func TestEmailCode_WrongAttemptsInvalidate(t *testing.T) {
 	}
 }
 
+// TestEmailCode_WrongAttemptThreshold 作废边界必须是第 5 次错误：
+// 前 4 次仍应保留 used_at=NULL，否则等于把阈值悄悄收紧为 4 次。
+func TestEmailCode_WrongAttemptThreshold(t *testing.T) {
+	db := newTestDB(t)
+	s := NewEmailCodeStore(db, "test-secret-32-bytes-long-enough!!")
+
+	if _, _, err := s.Issue("threshold@b.c", "register"); err != nil {
+		t.Fatalf("发码失败: %v", err)
+	}
+	for i := 0; i < emailCodeMaxAttempts-1; i++ {
+		if ok, err := s.Verify("threshold@b.c", "register", "000000"); err != nil || ok {
+			t.Fatalf("第 %d 次错误尝试异常: ok=%v err=%v", i+1, ok, err)
+		}
+	}
+	var row model.EmailCode
+	if err := db.Where("email = ?", "threshold@b.c").First(&row).Error; err != nil {
+		t.Fatalf("回读验证码行: %v", err)
+	}
+	if row.UsedAt != nil {
+		t.Fatalf("第 %d 次错误不应作废验证码", emailCodeMaxAttempts-1)
+	}
+	if ok, err := s.Verify("threshold@b.c", "register", "000000"); err != nil || ok {
+		t.Fatalf("第 %d 次错误尝试异常: ok=%v err=%v", emailCodeMaxAttempts, ok, err)
+	}
+	if err := db.Where("email = ?", "threshold@b.c").First(&row).Error; err != nil {
+		t.Fatalf("回读验证码行: %v", err)
+	}
+	if row.UsedAt == nil {
+		t.Fatalf("第 %d 次错误应作废验证码", emailCodeMaxAttempts)
+	}
+}
+
 func TestEmailCode_ReissueAfterCooldown(t *testing.T) {
 	db := newTestDB(t)
 	s := NewEmailCodeStore(db, "test-secret-32-bytes-long-enough!!")

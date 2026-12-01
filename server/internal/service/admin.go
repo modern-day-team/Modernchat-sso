@@ -119,6 +119,10 @@ func (s *AdminService) SetRole(id uint, role string) error {
 	if role != "user" && role != "admin" {
 		return apperr.ErrInvalidRole
 	}
+	// 先确认目标存在：store 的 SetRole 对不存在的 id 只会 UPDATE 0 行并返回 nil
+	if _, err := s.userByID(id); err != nil {
+		return err
+	}
 	err := s.users.SetRole(id, role)
 	if errors.Is(err, store.ErrLastAdmin) {
 		return apperr.ErrLastAdmin

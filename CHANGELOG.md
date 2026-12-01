@@ -18,6 +18,11 @@
 - 补齐认证层回归测试：JWT 签发/解析往返、错误密钥与篡改 token 拒绝、Auth 中间件 Bearer/cookie 回退/401/403/500 分支、Admin 角色校验 403
 - 补齐配置与路由测试：JWT 密钥门禁（空/短拒绝）、开发默认值、环境变量覆盖（多厂商邮件/模板 ID/布尔开关）、路由装配（公开端点免鉴权、受保护端点 401、未知路径 404）
 
+- fix(server)：修复邮箱验证码错 5 次作废阈值提前到第 4 次——GORM map 更新按列名排序使 MySQL 的 CASE 读到已 +1 的 attempts；改为显式 SQL 固定 SET 顺序
+- fix(server)：站点设置 Set 改用 `ON DUPLICATE KEY UPDATE`（原 `Save` 对新键只 UPDATE 不插入，静默丢配置）；站长改角色先校验用户存在，避免对不存在 id 返回成功
+- fix(server)：换绑邮箱与注册同口径——先查重避免撞唯一索引 500、昵称长度按 rune 计、不走验证码的邮箱保持未验证；登录/登出 cookie 写入收敛为单一出口
+- refactor(web)：门户拆为 PortalView/AuthLayout/AppShell 等分层布局，后台拆为 AdminUsersView/AdminSettingsView/AdminUpdateView，删除冗余的 HomeView/AdminView/AdminLayout；补齐相关单测与 i18n 键
+
 ## 0.1.0（2026-11-21）
 
 - 项目骨架：Go 1.26 + Gin + GORM（MySQL 8），分层 `config / model / store / service / token / apperr / handler / middleware / router`（高内聚低耦合：业务规则内聚 service，传输层经窄接口依赖，apperr 哨兵解耦错误语义）

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -366,39 +367,52 @@ func (s *AccountService) ChangePassword(userID uint, oldPassword, newPassword st
 }
 
 // UpdateProfile 改昵称 / 换绑邮箱：
-//   - 昵称 1-20 位（空则保持不变）
+//   - 昵称 1-20 runes（空则保持不变）
 //   - 邮箱未变则不动；换绑时站点开启邮箱验证须带新邮箱验证码（消费后置 verified）
-//   - 换绑成功置 EmailVerified（与注册同口径）
+//   - 换绑成功置 EmailVerified（与注册同口径：未走验证码的邮箱不视为已验证）
 func (s *AccountService) UpdateProfile(userID uint, nickname, email, emailCode string) error {
 	u, err := s.users.FindByID(userID)
 	if err != nil {
 		return err
 	}
 	if nickname != "" {
-		if len(nickname) > 20 {
+		if utf8.RuneCountInString(nickname) > 20 {
 			return apperr.ErrInvalidInput
 		}
 		u.Nickname = nickname
 	}
-	// 邮箱：空 = 不变；与原值相同 = 仅刷新验证态；不同 = 换绑
+	// 邮箱：空 = 不变；与原值相同 = 保持原状；不同 = 换绑
+	email = normalizeEmail(email)
 	ops := s.ops()
 	if email != "" && (u.Email == nil || *u.Email != email) {
 		if !validEmail(email) {
 			return apperr.ErrInvalidEmail
 		}
+		// 与注册同口径：先查重，避免撞唯一索引后落到 500
+		if other, ferr := s.users.FindByEmail(email); ferr == nil {
+			if other.ID != u.ID {
+				return apperr.ErrEmailTaken
+			}
+		} else if !errors.Is(ferr, gorm.ErrRecordNotFound) {
+			return ferr
+		}
+		verified := false
 		if ops.RequireEmailVerify {
 			if emailCode == "" {
 				return apperr.ErrEmailCodeRequired
 			}
 			purpose := EmailPurposeChange
-			ok, err := s.emailCodes.Verify(email, purpose, emailCode)
-			if err != nil {
-				return err
+			ok, verr := s.emailCodes.Verify(email, purpose, emailCode)
+			if verr != nil {
+				return verr
 			}
 			if !ok {
 				return apperr.ErrEmailCodeInvalid
 			}
+			verified = true
 		}
+		u.Email = &email
+		u.EmailVerified = verified
 		slog.Info("用户换绑邮箱成功", "uid", u.ID)
 	}
 	if err := s.users.Save(u); err != nil {

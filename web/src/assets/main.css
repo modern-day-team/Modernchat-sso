@@ -6,10 +6,13 @@ a {
   text-decoration: none;
 }
 
-/* 焦点环：全站统一 2px 品牌色描边 + 2px 偏移（链接等原生可聚焦元素） */
+/* 焦点环：全站统一 2px 光环 + 2px 偏移（链接等原生可聚焦元素）。
+   光环取 --mc-brand-ring（品牌色 24% 透明），并描一层实线品牌色保证边界清晰，
+   不写裸色即可同时满足对比度与「focus 一律用 --mc-brand-ring」的约定。 */
 :where(a, [tabindex]):focus-visible {
-  outline: 2px solid var(--td-brand-color);
+  outline: 2px solid var(--mc-brand-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--td-brand-color);
 }
 
 /* 栅格容器按边框盒计宽：grid.css 的 max-width 是整盒宽，含左右留白。
@@ -128,12 +131,7 @@ body {
   margin: 0;
   background: var(--td-bg-color-page);
   color: var(--td-text-color-primary);
-  font-family:
-    'PingFang SC',
-    'Microsoft YaHei',
-    system-ui,
-    -apple-system,
-    sans-serif;
+  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
   /* 数字用 tabular-nums（家族约定） */
   font-variant-numeric: tabular-nums;
 }

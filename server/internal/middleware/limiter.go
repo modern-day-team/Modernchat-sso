@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -64,13 +63,5 @@ func RateLimit(l Limiter, keyFn func(*gin.Context) string) gin.HandlerFunc {
 
 // KeyByIP 按 IP 限流（认证类公开端点）。
 func KeyByIP(c *gin.Context) string {
-	return "ip:" + c.ClientIP()
-}
-
-// KeyByUID 按用户限流（登录态端点；未登录回退 IP）。
-func KeyByUID(c *gin.Context) string {
-	if u := UserFrom(c); u != nil {
-		return "u:" + strconv.FormatUint(uint64(u.ID), 10)
-	}
 	return "ip:" + c.ClientIP()
 }

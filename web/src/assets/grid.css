@@ -32,6 +32,13 @@
   --mc-sp-12: 48px;
   --mc-sp-16: 64px;
 
+  /* ---------- 持续动画的节奏（--mc-dur-* 的三档是「一次状态切换」，不含循环播放） ----------
+     骨架屏脉冲在这里取时长；reduced-motion 下各组件一律关闭。
+     （按钮的加载转圈留在 UiButton 里与基准逐字节同源，见 motion.spec.ts 的说明） */
+  --mc-dur-pulse: 1400ms;
+  /* 认证场景的品牌色光晕漂移：26s 一个来回的低速环境动效（基准 AuthScene 同值），reduced-motion 下关闭 */
+  --mc-dur-drift: 26000ms;
+
   /* ---------- 容器：五种内容宽度，全项目组只用这五档 ---------- */
   --mc-container-narrow: 400px; /* 登录 / 找回密码 / 单列表单 */
   --mc-container-form: 640px; /* 两列表单、长表单页 */

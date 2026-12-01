@@ -265,8 +265,6 @@ func mapErr(c *gin.Context, err error) {
 	case errors.Is(err, apperr.ErrResetTokenInvalid):
 		// 422：与验证码错误同级的「有害输入」语义
 		fail(c, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, apperr.ErrResetTokenStale), errors.Is(err, apperr.ErrOldPassword):
-		fail(c, http.StatusBadRequest, err.Error())
 	default:
 		slog.Error("内部错误", "err", err, "path", c.FullPath())
 		// 500 文案与主仓库规格 §5 一致；真实原因只进日志
@@ -275,25 +273,24 @@ func mapErr(c *gin.Context, err error) {
 }
 
 func setAuthCookie(c *gin.Context, secure bool, domain, tok string) {
-	if domain != "" {
-		// 跨子域共享：Domain 指向父域 + SameSite=None（浏览器仅接受带 Secure 的 None，
-		// config.Load 已强制 COOKIE_SECURE=true，这里 domain 非空即 secure）。
-		c.SetSameSite(http.SameSiteNoneMode)
-		c.SetCookie(token.AuthCookieName, tok, int(token.TTL.Seconds()), "/", domain, true, true)
-		return
-	}
-	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(token.AuthCookieName, tok, int(token.TTL.Seconds()), "/", "", secure, true)
+	writeAuthCookie(c, secure, domain, tok, int(token.TTL.Seconds()))
 }
 
 func clearAuthCookie(c *gin.Context, secure bool, domain string) {
+	writeAuthCookie(c, secure, domain, "", -1)
+}
+
+// writeAuthCookie mc_auth cookie 的统一写入口（登录/登出共用）。
+// 跨子域共享：Domain 指向父域 + SameSite=None（浏览器仅接受带 Secure 的 None，
+// config.Load 已强制 COOKIE_SECURE=true，这里 domain 非空即 secure）。
+func writeAuthCookie(c *gin.Context, secure bool, domain, value string, maxAge int) {
 	if domain != "" {
 		c.SetSameSite(http.SameSiteNoneMode)
-		c.SetCookie(token.AuthCookieName, "", -1, "/", domain, true, true)
+		c.SetCookie(token.AuthCookieName, value, maxAge, "/", domain, true, true)
 		return
 	}
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(token.AuthCookieName, "", -1, "/", "", secure, true)
+	c.SetCookie(token.AuthCookieName, value, maxAge, "/", "", secure, true)
 }
 
 func fail(c *gin.Context, code int, msg string) {

@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import UiButton from './UiButton.vue'
+import { useAppI18n } from '@/composables/useAppI18n'
+import { handleTabKey, lockBodyScroll, unlockBodyScroll } from '@/composables/useOverlay'
 
 /**
- * 模态对话框（UnoCSS 实现，对齐主仓库 UiDialog 的对外 API）。
+ * 模态对话框（UnoCSS 实现，替代 TDesign Dialog）。
  *
  * - `v-model:visible`、`header`、`width`、`footer`
+ * - `confirm-btn` 可自定义确认按钮文案与主题（兼容 TDesign 的写法）
  * - 关闭途径：右上角 ×、点遮罩、Esc；关闭后把焦点还给打开前的元素
- * - 弹窗内 Tab 循环，键盘用户不会 Tab 到背景页
  */
 const props = withDefaults(
   defineProps<{
     visible?: boolean
     header?: string
     width?: string | number
+    /** false 时不渲染底部按钮区（纯展示型弹窗） */
     footer?: boolean
     confirmBtn?: { content?: string; theme?: 'primary' | 'danger' | 'default' }
     confirmBtnLoading?: boolean
@@ -30,13 +32,14 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { t } = useI18n()
+const { t } = useAppI18n()
 const panelEl = ref<HTMLElement | null>(null)
 let restoreFocus: HTMLElement | null = null
 
 const widthStyle = computed(() =>
   typeof props.width === 'number' ? `${props.width}px` : props.width,
 )
+
 const confirmTheme = computed<'primary' | 'danger' | 'default'>(() => props.confirmBtn?.theme ?? 'primary')
 
 function close() {
@@ -50,26 +53,6 @@ function onConfirm() {
 }
 
 let scrollLocked = false
-const originalOverflow = ref('')
-
-function handleTabKey(e: KeyboardEvent, root: HTMLElement | null) {
-  if (!root) return
-  const focusable = Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter((el) => el.offsetParent !== null)
-  if (focusable.length === 0) return
-  const first = focusable[0]!
-  const last = focusable[focusable.length - 1]!
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault()
-    last.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault()
-    first.focus()
-  }
-}
 
 function onKeydown(e: KeyboardEvent) {
   if (!props.visible) return
@@ -77,6 +60,7 @@ function onKeydown(e: KeyboardEvent) {
     close()
     return
   }
+  // Tab 环在弹窗内：否则键盘用户会 Tab 到背景页的按钮上
   handleTabKey(e, panelEl.value)
 }
 
@@ -86,15 +70,14 @@ watch(
     if (v) {
       restoreFocus = document.activeElement as HTMLElement | null
       if (!scrollLocked) {
-        originalOverflow.value = document.body.style.overflow
-        document.body.style.overflow = 'hidden'
+        lockBodyScroll()
         scrollLocked = true
       }
       await nextTick()
       panelEl.value?.focus()
     } else {
       if (scrollLocked) {
-        document.body.style.overflow = originalOverflow.value
+        unlockBodyScroll()
         scrollLocked = false
       }
       restoreFocus?.focus?.()
@@ -107,7 +90,7 @@ onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
   if (scrollLocked) {
-    document.body.style.overflow = originalOverflow.value
+    unlockBodyScroll()
     scrollLocked = false
   }
 })
@@ -172,10 +155,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   max-width: 100%;
   max-height: calc(100vh - 48px);
-  border-radius: var(--mc-radius-xl);
+  border-radius: 12px;
   background: var(--mc-material);
   backdrop-filter: var(--mc-blur);
   box-shadow: var(--mc-elev-3);
+  /* tabindex="-1": focus target only, skipped by Tab, no default outline */
   outline: none;
 }
 
@@ -219,24 +203,24 @@ onBeforeUnmount(() => {
   padding: 8px 18px 4px;
   overflow: auto;
   color: var(--td-text-color-primary);
-  font-size: var(--mc-fs-body);
+  font-size: 14px;
 }
 
 .ui-dialog__foot {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 16px 18px;
+  padding: 16px 18px 16px;
 }
 
 .ui-dlg-enter-active,
 .ui-dlg-leave-active {
-  transition: opacity var(--mc-dur-base) var(--mc-ease-in-out);
+  transition: opacity var(--mc-dur-instant) var(--mc-ease-in-out);
 }
 
 .ui-dlg-enter-active .ui-dialog,
 .ui-dlg-leave-active .ui-dialog {
-  transition: transform var(--mc-dur-base) var(--mc-ease-in-out);
+  transition: transform var(--mc-dur-instant) var(--mc-ease-in-out);
 }
 
 .ui-dlg-enter-from,

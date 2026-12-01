@@ -1,0 +1,233 @@
+/* /admin/settings 的局部样式（由 AdminSettingsView.vue 的 <style scoped> @import，仍受 scoped 约束）。
+ * 分组卡的 .settings-group / .group-head 已随 SettingsGroup.vue 搬走；这里只剩页面级排版。
+.settings-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-sp-4);
+  max-width: var(--mc-container-compact);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-group {
+  padding: var(--mc-sp-4) 0 var(--mc-sp-2);
+  border-bottom: 1px solid var(--mc-hairline);
+}
+
+.settings-group:first-child {
+  padding-top: 0;
+}
+
+.settings-group:last-of-type {
+  border-bottom: none;
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-sp-3);
+  margin-bottom: var(--mc-sp-3);
+}
+
+.group-head__icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mc-radius-md);
+  background: var(--mc-brand-soft);
+  color: var(--td-brand-color);
+  font-size: 17px;
+}
+
+.group-head__icon--warning {
+  background: var(--mc-warning-soft);
+  color: var(--td-warning-color);
+}
+
+.group-head__title {
+  font-size: var(--mc-fs-title);
+  font-weight: 600;
+  margin: 0;
+}
+
+.group-head__desc {
+  font-size: var(--mc-fs-sm);
+  color: var(--td-text-color-secondary);
+  margin: var(--mc-sp-1) 0 0;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-sp-5);
+  padding: var(--mc-sp-3) 0;
+}
+
+.setting-row + .setting-row {
+  border-top: 1px solid var(--mc-hairline);
+}
+
+.setting-row__info {
+  min-width: 0;
+}
+
+.setting-row__info h4 {
+  font-size: var(--mc-fs-body);
+  font-weight: 500;
+  margin: 0 0 var(--mc-sp-1);
+}
+
+.setting-row__info p,
+.setting-field__hint {
+  font-size: var(--mc-fs-sm);
+  color: var(--td-text-color-secondary);
+  line-height: var(--mc-lh-normal);
+  margin: 0;
+}
+
+.settings-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-sp-2);
+  padding: var(--mc-sp-2) var(--mc-sp-3);
+  margin-bottom: var(--mc-sp-3);
+  border-radius: var(--mc-radius-md);
+  background: var(--mc-warning-soft);
+  color: var(--td-warning-color);
+  font-size: var(--mc-fs-sm);
+}
+
+.setting-field {
+  padding: var(--mc-sp-3) 0;
+}
+
+.setting-field__hint {
+  margin-top: var(--mc-sp-1);
+}
+
+.setting-field--inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-sp-5);
+}
+
+.setting-field__text {
+  min-width: 0;
+}
+
+.setting-field__number {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.setting-field__error {
+  margin: 0 0 var(--mc-sp-2);
+  font-size: var(--mc-fs-sm);
+  color: var(--td-error-color);
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-sp-4);
+  padding-top: var(--mc-sp-4);
+  border-top: 1px solid var(--mc-hairline);
+}
+
+.settings-actions__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mc-sp-2);
+  font-size: var(--mc-fs-sm);
+  color: var(--td-text-color-secondary);
+}
+
+.settings-actions__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--td-success-color);
+}
+
+.settings-actions__status.is-dirty {
+  color: var(--td-warning-color);
+}
+
+.settings-actions__status.is-dirty .settings-actions__dot {
+  background: var(--td-warning-color);
+}
+
+.settings-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mc-sp-2);
+  padding: var(--mc-sp-5);
+  border: 1px solid var(--mc-hairline);
+  border-radius: var(--mc-radius-lg);
+  background: var(--td-bg-color-container);
+}
+
+.settings-error p {
+  margin: 0;
+  color: var(--td-error-color);
+}
+
+.settings-error__hint {
+  color: var(--td-text-color-secondary) !important;
+  font-size: var(--mc-fs-sm);
+}
+
+.settings-error-inline {
+  margin: var(--mc-sp-3) 0 0;
+  padding: var(--mc-sp-2) var(--mc-sp-3);
+  border-radius: var(--mc-radius-md);
+  background: color-mix(in srgb, var(--td-error-color) 12%, transparent);
+  color: var(--td-error-color);
+  font-size: var(--mc-fs-sm);
+}
+
+/* 加载骨架：reduced-motion 下静止 */
+.settings-loading {
+  display: grid;
+  gap: var(--mc-sp-4);
+  padding: var(--mc-sp-6) 0;
+}
+
+.settings-skeleton {
+  height: 88px;
+  border-radius: var(--mc-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+  animation: skeleton-pulse var(--mc-dur-pulse) var(--mc-ease-in-out) infinite;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-skeleton {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .setting-field--inline {
+    align-items: flex-start;
+  }
+
+  .setting-field__number {
+    width: 96px;
+  }
+}

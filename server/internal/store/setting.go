@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/modern-day-team/Modernchat-sso/server/internal/model"
 )
@@ -64,8 +65,11 @@ func (s *SettingStore) Get(key string) (string, bool, error) {
 }
 
 // Set 写入单个键（upsert）。
+// 注意不能用 Save：Key 是主键且非零时 GORM 只生成 UPDATE，新键会静默丢失；
+// ON DUPLICATE KEY UPDATE 才能同时覆盖「首次写入」与「覆盖写」。
 func (s *SettingStore) Set(key, value string) error {
-	return s.db.Save(&model.SystemSetting{Key: key, Value: value}).Error
+	return s.db.Clauses(clause.OnConflict{UpdateAll: true}).
+		Create(&model.SystemSetting{Key: key, Value: value}).Error
 }
 
 // Ops 读取运行开关；表中缺失的键回退默认值。

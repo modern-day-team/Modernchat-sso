@@ -70,6 +70,10 @@ export default defineConfig({
     spacing: {
       px: '1px',
     },
+    // font-mono 统一取 main.css 的 --mc-font-mono：日志 / 代码 / 凭据是唯一允许等宽的场景
+    fontFamily: {
+      mono: 'var(--mc-font-mono)',
+    },
   },
   shortcuts: {
     // 面板（卡片/浮层）统一观感

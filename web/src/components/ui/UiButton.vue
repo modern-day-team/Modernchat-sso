@@ -96,15 +96,14 @@ function onClick(e: MouseEvent) {
 <template>
   <button :type="type" :class="cls" :disabled="disabled || loading" @click="onClick">
     <span v-if="loading" class="ui-btn__spin" aria-hidden="true" />
-    <!-- 兼容 TDesign 的 #icon 插槽（QuickPrefs 等图标按钮在用） -->
+    <!-- TDesign-compatible #icon slot (icon buttons such as QuickPrefs use it) -->
     <slot v-else name="icon" />
     <slot />
   </button>
 </template>
 
 <style scoped>
-/* 按钮：颜色 120ms、按压 100ms。按下轻微内缩，松开自然回位。
-   Apple 的按钮 hover 很安静（只变底色），但按压一定要有触感。 */
+/* Colour: --mc-dur-instant. Press shrinks slightly, release springs back. */
 .ui-btn {
   transition:
     background-color var(--mc-dur-instant) var(--mc-ease-out),
@@ -146,8 +145,8 @@ function onClick(e: MouseEvent) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* 旋转动画直接停用：保留静态圆环表示加载中，避免持续运动 */
   .ui-btn__spin {
+    /* Stop the rotation, keep the static ring */
     animation: none;
   }
 }
