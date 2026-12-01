@@ -7,11 +7,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/modern-day-team/Modernchat-sso/server/internal/middleware"
 	"github.com/modern-day-team/Modernchat-sso/server/internal/model"
 )
 
 // AdminUsersHandler 站长账号管理（列表/封禁/解封/重置密码/改角色）。
-// 仅站长可用（router 的 Admin 中间件）；SSO 暂无审计表，操作以 slog 记录。
+// 仅站长可用（router 的 Admin 中间件）；高危写操作落审计表。
 type AdminUsersHandler struct {
 	admins AdminUserService
 }
@@ -19,10 +20,25 @@ type AdminUsersHandler struct {
 // AdminUserService 消费方定义的窄接口（由 service.AdminService 实现）。
 type AdminUserService interface {
 	List(page, pageSize int, kw, role, status string) ([]model.User, int64, error)
-	Ban(id uint, days int, reason string) error
-	Unban(id uint) error
-	ResetPassword(id uint) (newPassword string, err error)
-	SetRole(id uint, role string) error
+	Ban(id uint, days int, reason, operator string, operatorID uint, ip string) error
+	Unban(id uint, operator string, operatorID uint, ip string) error
+	ResetPassword(id uint, operator string, operatorID uint, ip string) (newPassword string, err error)
+	SetRole(id uint, role, operator string, operatorID uint, ip string) error
+}
+
+// operatorOf / operatorIDOf 从认证中间件写入的 user 取当前站长（审计用）。
+func operatorOf(c *gin.Context) string {
+	if u := middleware.UserFrom(c); u != nil {
+		return u.Username
+	}
+	return ""
+}
+
+func operatorIDOf(c *gin.Context) uint {
+	if u := middleware.UserFrom(c); u != nil {
+		return u.ID
+	}
+	return 0
 }
 
 // NewAdminUsersHandler 构造。
@@ -66,7 +82,7 @@ func (h *AdminUsersHandler) Ban(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		req.Days = -1 // 触发天数校验错误
 	}
-	if err := h.admins.Ban(id, req.Days, req.Reason); err != nil {
+	if err := h.admins.Ban(id, req.Days, req.Reason, operatorOf(c), operatorIDOf(c), c.ClientIP()); err != nil {
 		mapErr(c, err)
 		return
 	}
@@ -80,7 +96,7 @@ func (h *AdminUsersHandler) Unban(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.admins.Unban(id); err != nil {
+	if err := h.admins.Unban(id, operatorOf(c), operatorIDOf(c), c.ClientIP()); err != nil {
 		mapErr(c, err)
 		return
 	}
@@ -94,7 +110,7 @@ func (h *AdminUsersHandler) ResetPassword(c *gin.Context) {
 	if !ok {
 		return
 	}
-	newPassword, err := h.admins.ResetPassword(id)
+	newPassword, err := h.admins.ResetPassword(id, operatorOf(c), operatorIDOf(c), c.ClientIP())
 	if err != nil {
 		mapErr(c, err)
 		return
@@ -116,7 +132,7 @@ func (h *AdminUsersHandler) SetRole(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "role 只能是 admin 或 user")
 		return
 	}
-	if err := h.admins.SetRole(id, req.Role); err != nil {
+	if err := h.admins.SetRole(id, req.Role, operatorOf(c), operatorIDOf(c), c.ClientIP()); err != nil {
 		mapErr(c, err)
 		return
 	}

@@ -67,17 +67,23 @@ func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 	v1.POST("/password-resets", authLimit, maint, authH.Forgot)       // 忘记密码
 	v1.POST("/password-resets/:token", authLimit, maint, authH.Reset) // 重置密码
 
+	// CSRF：cookie 认证的写操作必须同源（防跨站伪造站长请求）。
+	// 站点地址来自 PUBLIC_URL；未配置时不强制（避免误伤合法部署）。
+	csrf := middleware.CSRF(cfg.PublicURL)
+
 	authed := v1.Group("", authMw)
 	authed.GET("/users/me", authH.Me)                               // 当前用户
-	authed.PATCH("/users/me", maint, authH.UpdateProfile)           // 改昵称 / 换绑邮箱
-	authed.PATCH("/users/me/password", maint, authH.ChangePassword) // 自身改密
-	authed.DELETE("/sessions/current", authH.Logout)                // 登出（吊销全部旧 token；豁免维护）
+	authed.PATCH("/users/me", csrf, maint, authH.UpdateProfile)           // 改昵称 / 换绑邮箱
+	authed.PATCH("/users/me/password", csrf, maint, authH.ChangePassword) // 自身改密
+	authed.DELETE("/sessions/current", csrf, authH.Logout)               // 登出（吊销全部旧 token；豁免维护）
 
-	// 站长后台：Auth + Admin（角色每请求查库，变更即时生效）
-	admin := v1.Group("/admin", authMw, middleware.Admin())
+	// 站长后台：Auth + Admin + CSRF（角色每请求查库，变更即时生效）
+	admin := v1.Group("/admin", authMw, middleware.Admin(), csrf)
 	admin.GET("/settings", settingsH.AdminGet) // 读取完整站点开关（后台表单回填）
 	admin.PUT("/settings", settingsH.Update)   // 修改站点开关
-	adminUsersH := handler.NewAdminUsersHandler(service.NewAdminService(users, loginAttempts))
+	adminSvc := service.NewAdminService(users, loginAttempts)
+	adminSvc.SetAuditStore(store.NewAuditStore(db)) // 站长高危写操作落 SSO 侧审计
+	adminUsersH := handler.NewAdminUsersHandler(adminSvc)
 	admin.GET("/users", adminUsersH.List)                              // 用户分页列表
 	admin.POST("/users/:id/ban", adminUsersH.Ban)                      // 封禁（tv+1）
 	admin.POST("/users/:id/unban", adminUsersH.Unban)                  // 解封

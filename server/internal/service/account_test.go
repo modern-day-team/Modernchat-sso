@@ -149,7 +149,7 @@ func TestSetRole_UnknownUser(t *testing.T) {
 	db := newAccountTestDB(t)
 	svc := NewAdminService(store.NewUserStore(db), nil)
 
-	if err := svc.SetRole(1_000_000, "user"); !errors.Is(err, apperr.ErrUserNotFound) {
+	if err := svc.SetRole(1_000_000, "user", "", 0, ""); !errors.Is(err, apperr.ErrUserNotFound) {
 		t.Fatalf("不存在的用户应返回 ErrUserNotFound，got %v", err)
 	}
 }
