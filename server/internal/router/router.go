@@ -72,10 +72,10 @@ func Setup(cfg config.Config, db *gorm.DB, upd *service.Updater) *gin.Engine {
 	csrf := middleware.CSRF(cfg.PublicURL)
 
 	authed := v1.Group("", authMw)
-	authed.GET("/users/me", authH.Me)                               // 当前用户
+	authed.GET("/users/me", authH.Me)                                     // 当前用户
 	authed.PATCH("/users/me", csrf, maint, authH.UpdateProfile)           // 改昵称 / 换绑邮箱
 	authed.PATCH("/users/me/password", csrf, maint, authH.ChangePassword) // 自身改密
-	authed.DELETE("/sessions/current", csrf, authH.Logout)               // 登出（吊销全部旧 token；豁免维护）
+	authed.DELETE("/sessions/current", csrf, authH.Logout)                // 登出（吊销全部旧 token；豁免维护）
 
 	// 站长后台：Auth + Admin + CSRF（角色每请求查库，变更即时生效）
 	admin := v1.Group("/admin", authMw, middleware.Admin(), csrf)

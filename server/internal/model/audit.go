@@ -7,7 +7,7 @@ import "time"
 type AuditLog struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	OperatorID uint      `json:"operatorId"`
-	Operator   string    `gorm:"size:30" json:"operator"` // 站长用户名快照
+	Operator   string    `gorm:"size:30" json:"operator"`     // 站长用户名快照
 	Action     string    `gorm:"size:40;index" json:"action"` // ban | unban | reset_password | set_role | update_settings ...
 	TargetID   uint      `json:"targetId,omitempty"`
 	TargetName string    `gorm:"size:30" json:"targetName,omitempty"`
