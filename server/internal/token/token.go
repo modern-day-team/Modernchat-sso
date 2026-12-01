@@ -4,7 +4,10 @@
 package token
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"strconv"
 	"time"
 
 	jwt "github.com/golang-jwt/jwt/v5"
@@ -21,14 +24,28 @@ const AuthCookieName = "mc_auth"
 type Claims struct {
 	UID uint
 	TV  int64 // token_version
+	SID string
 }
 
-// Issue 签发 HS256 JWT（claims: uid, tv）。
+// newSID 生成会话标识：与主仓库同口径（16 字节随机 hex），
+// 主仓库启用会话表后对无 sid 的 token 一律 401，SSO 签发的 token 必须带 sid
+// 才能跨服务被接受；主仓库首次认证请求会惰性登记该 sid。
+func newSID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		// 随机数失败极为罕见：退化为时间戳派生，保证非空即可。
+		return "ts-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	}
+	return hex.EncodeToString(b)
+}
+
+// Issue 签发 HS256 JWT（claims: uid, tv, sid）。
 func Issue(uid uint, tv int64, secret string) (string, error) {
 	now := time.Now()
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"uid": uid,
 		"tv":  tv,
+		"sid": newSID(),
 		"iat": now.Unix(),
 		"exp": now.Add(TTL).Unix(),
 	})
@@ -58,5 +75,6 @@ func Parse(tokenStr, secret string) (*Claims, error) {
 		return nil, errors.New("claims 缺少 uid")
 	}
 	tvF, _ := mc["tv"].(float64)
-	return &Claims{UID: uint(uidF), TV: int64(tvF)}, nil
+	sid, _ := mc["sid"].(string)
+	return &Claims{UID: uint(uidF), TV: int64(tvF), SID: sid}, nil
 }

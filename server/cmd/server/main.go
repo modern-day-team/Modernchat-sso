@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,15 +35,24 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 安装令牌：未配置 SETUP_TOKEN 且库中尚无用户时，随机生成一个并记入日志，
+	// 安装令牌：未配置 SETUP_TOKEN 且库中尚无用户时，随机生成一个并写入 0600 文件，
 	// 首个注册账号须携带它才能成为 admin（防止全新部署被抢先注册接管）。
+	// 令牌明文绝不进日志：只记录已生成与落盘路径，部署者从文件读取。
 	if cfg.SetupToken == "" {
 		users := store.NewUserStore(db)
 		if n, err := users.Count(); err == nil && n == 0 {
 			b := make([]byte, 16)
 			if _, rerr := rand.Read(b); rerr == nil {
 				cfg.SetupToken = hex.EncodeToString(b)
-				slog.Warn("未配置 SETUP_TOKEN，已生成安装令牌：首个注册账号请在注册请求中携带它成为管理员", "setup_token", cfg.SetupToken)
+				tokenFile := strings.TrimSpace(os.Getenv("SETUP_TOKEN_FILE"))
+				if tokenFile == "" {
+					tokenFile = ".setup-token"
+				}
+				if err := os.WriteFile(tokenFile, []byte(cfg.SetupToken+"\n"), 0600); err != nil {
+					slog.Error("安装令牌生成失败：无法写入 "+tokenFile+"，请改用环境变量 SETUP_TOKEN", "err", err)
+					os.Exit(1)
+				}
+				slog.Warn("未配置 SETUP_TOKEN，已生成安装令牌并写入（0600）：首个注册账号请在注册请求中携带它成为管理员；读取路径：" + tokenFile)
 			}
 		}
 	}
