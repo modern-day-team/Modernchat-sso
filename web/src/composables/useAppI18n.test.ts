@@ -34,11 +34,15 @@ describe('i18n 词条', () => {
 
   it('useAppI18n 返回当前语言的 t 与服务端错误翻译 te', () => {
     const { t, te } = useAppI18n()
-    expect(t('common.confirm')).toBe(zhCN.common.confirm)
 
     const prev = i18n.global.locale.value
-    i18n.global.locale.value = 'en-US'
     try {
+      // CI（vitest 默认 node 环境）无浏览器语言探测，locale 可能落在 en-US；
+      // 显式钉住语言，断言与运行环境无关。
+      i18n.global.locale.value = 'zh-CN'
+      expect(t('common.confirm')).toBe(zhCN.common.confirm)
+
+      i18n.global.locale.value = 'en-US'
       expect(te(new Error('用户名或密码错误'))).toBe('Incorrect username or password.')
     } finally {
       i18n.global.locale.value = prev
